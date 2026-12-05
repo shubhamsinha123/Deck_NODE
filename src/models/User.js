@@ -133,6 +133,14 @@ const schema = new mongoose.Schema({
     type: [playlistSchema],
     default: [],
   },
+  avatar: {
+    type: String,
+    required: false,
+  },
+  avatarSeed: {
+    type: String,
+    required: false,
+  },
   hasPassword: {
     type: Boolean,
     required: false,
