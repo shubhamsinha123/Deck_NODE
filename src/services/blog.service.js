@@ -19,6 +19,22 @@ class BlogService {
     return Blog.findOneAndUpdate({ name }, updateData, { new: true });
   }
 
+  async appendChatMessage(name, message) {
+    return Blog.findOneAndUpdate(
+      { name },
+      { $push: { chat: message } },
+      { new: true },
+    );
+  }
+
+  async syncChat(name, chat) {
+    return Blog.findOneAndUpdate(
+      { name },
+      { $set: { chat } },
+      { new: true },
+    );
+  }
+
   async deleteBlogByName(name) {
     return Blog.findOneAndDelete({ name });
   }
