@@ -1,190 +1,167 @@
 const mongoose = require('mongoose');
 
-const chatMessageSchema = new mongoose.Schema(
+/**
+ * Normalizes shorthand viewCount strings (e.g. "10k", "1.5m", "10,000") into a Number.
+ */
+function parseViewCount(value) {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value : 0;
+  }
+  if (value == null) return 0;
+
+  const normalized = String(value).trim().replace(/,/g, '').toLowerCase();
+  if (!normalized) return 0;
+
+  const match = normalized.match(/^(\d+(?:\.\d+)?)\s*([kmb])?$/);
+  if (!match) {
+    const parsed = Number(normalized);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+
+  const num = parseFloat(match[1]);
+  const multipliers = { k: 1e3, m: 1e6, b: 1e9 };
+  return Math.round(num * (multipliers[match[1]] || 1));
+}
+
+const authorSchema = new mongoose.Schema(
   {
-    text: {
-      type: String,
-      default: '',
-    },
-    sender: {
-      type: String,
-      default: 'Anonymous',
-    },
-    avatar: {
-      type: String,
-      default: '',
-    },
-    timestamp: {
-      type: String,
-      default: () => new Date().toISOString(),
-    },
-    likes: {
-      type: Number,
-      default: 0,
-    },
-    isEdited: {
-      type: Boolean,
-      default: false,
-    },
-    reactions: [
-      {
-        emoji: { type: String },
-        count: { type: Number, default: 0 },
-        users: [{ type: String }],
-      },
-    ],
+    name: { type: String, required: false },
+    role: { type: String, required: false },
+    avatar: { type: String, required: false },
   },
-  { _id: true, timestamps: true },
+  { _id: false },
 );
 
-const blogSchema = new mongoose.Schema(
+const locationSchema = new mongoose.Schema(
   {
-    // Primary Blog Fields
-    title: {
-      type: String,
-      required: false,
-      trim: true,
-    },
-    name: {
-      // Retained for backward-compatibility with legacy routes
-      type: String,
-      required: false,
-      trim: true,
-    },
-    category: {
-      type: String,
-      default: 'General',
-      trim: true,
-    },
-    tags: {
-      type: [String],
-      default: [],
-    },
-    readTime: {
-      type: String,
-      default: '3 min read',
-    },
-    isTrending: {
-      type: Boolean,
-      default: false,
-    },
-    date: {
-      type: String,
-      default: () => new Date().toISOString().split('T')[0],
-    },
-    image: {
-      type: String,
-      default: '',
-    },
-    description: {
-      type: String,
-      default: '',
-    },
-    moreDesc: {
-      type: String,
-      default: '',
-    },
-
-    // Author Details Subdocument
-    author: {
-      name: {
-        type: String,
-        default: 'Anonymous',
-      },
-      role: {
-        type: String,
-        default: 'Author',
-      },
-      avatar: {
-        type: String,
-        default: '',
-      },
-    },
-
-    // Location Information Subdocument
-    location: {
-      city: {
-        type: String,
-        default: '',
-      },
-      country: {
-        type: String,
-        default: '',
-      },
-      flagIcon: {
-        type: String,
-        default: '',
-      },
-    },
-
-    // Engagement Metrics
-    engagement: {
-      viewCount: {
-        type: mongoose.Schema.Types.Mixed, // Supports number or formatted strings like "29.2k"
-        default: 0,
-      },
-      rating: {
-        type: Number,
-        default: null,
-        min: 1,
-        max: 5,
-      },
-      ratingCount: {
-        type: Number,
-        default: 0,
-      },
-      ratingSum: {
-        type: Number,
-        default: 0,
-      },
-      likesCount: {
-        type: Number,
-        default: 0,
-      },
-      ratedBy: [
-        {
-          userId: { type: String }, // User ID or anonymous session ID
-          score: { type: Number, min: 1, max: 5 },
-          submittedAt: { type: Date, default: Date.now },
-        },
-      ],
-    },
-
-    // Legacy flat fields for backward compatibility
-    viewCount: {
-      type: mongoose.Schema.Types.Mixed,
-      required: false,
-    },
-    city: {
-      type: String,
-      required: false,
-    },
-    country: {
-      type: String,
-      required: false,
-    },
-    flagIcon: {
-      type: String,
-      required: false,
-    },
-    likes: {
-      type: mongoose.Schema.Types.Mixed,
-      required: false,
-    },
-    flag: {
-      type: Boolean,
-      required: false,
-    },
-
-    // Real-time Chat / Comments Subdocument List
-    chat: [chatMessageSchema],
+    city: { type: String, required: false },
+    country: { type: String, required: false },
+    flagIcon: { type: String, required: false },
   },
-  {
-    timestamps: true,
-    versionKey: false,
-  },
+  { _id: false },
 );
 
-const Blog = mongoose.models.Blogs || mongoose.model('Blogs', blogSchema);
+const engagementSchema = new mongoose.Schema(
+  {
+    viewCount: { type: Number, default: 0, set: parseViewCount },
+    rating: { type: Number, default: null },
+    ratingCount: { type: Number, default: 0 },
+    ratingSum: { type: Number, default: 0 },
+    ratedBy: { type: [mongoose.Schema.Types.Mixed], default: [] },
+    likesCount: { type: Number, default: 0 },
+  },
+  { _id: false },
+);
+
+const schema = new mongoose.Schema({
+  title: {
+    type: String,
+    required: false,
+    unique: false,
+  },
+  category: {
+    type: String,
+    required: false,
+    unique: false,
+  },
+  tags: {
+    type: [String],
+    default: [],
+  },
+  readTime: {
+    type: String,
+    required: false,
+    unique: false,
+  },
+  isTrending: {
+    type: Boolean,
+    default: false,
+  },
+  name: {
+    type: String,
+    required: true,
+    unique: false,
+  },
+  date: {
+    type: String,
+    required: true,
+    unique: false,
+  },
+  image: {
+    type: String,
+    required: true,
+    unique: false,
+  },
+  description: {
+    type: String,
+    required: true,
+    unique: false,
+  },
+  moreDesc: {
+    type: String,
+    required: false,
+    unique: false,
+  },
+  viewCount: {
+    type: Number,
+    required: false,
+    default: 0,
+    set: parseViewCount,
+    unique: false,
+  },
+  flagIcon: {
+    type: String,
+    required: false,
+    unique: false,
+  },
+  city: {
+    type: String,
+    required: false,
+    unique: false,
+  },
+  country: {
+    type: String,
+    required: false,
+    unique: false,
+  },
+  author: authorSchema,
+  location: locationSchema,
+  engagement: engagementSchema,
+  likes: {
+    type: Boolean,
+    required: false,
+    unique: false,
+  },
+  flag: {
+    type: Boolean,
+    required: false,
+    unique: false,
+  },
+  chat: [
+    {
+      text: {
+        type: String,
+        required: false,
+      },
+      sender: {
+        type: String,
+        required: false,
+      },
+      timestamp: {
+        type: String,
+        required: false,
+      },
+      likes: {
+        type: Number,
+        required: false,
+      },
+      isEdited: {
+        type: Boolean,
+        required: false,
+      },
+    },
+  ],
+});
+
+const Blog = mongoose.models.Blogs || mongoose.model('Blogs', schema);
 module.exports = Blog;
-

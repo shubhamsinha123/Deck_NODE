@@ -1,6 +1,7 @@
 /* eslint-disable class-methods-use-this */
 const express = require('express');
 const blogService = require('../services/blog.service');
+const { emitBlogChatUpdate } = require('../config/socket');
 const STATUS = require('../constants/statusConstants');
 
 const router = express.Router();
@@ -77,6 +78,7 @@ class BlogController {
           status: STATUS.NOT_FOUND,
         });
       }
+      emitBlogChatUpdate(updatedBlog);
       return res.status(200).send({
         data: updatedBlog,
         message: `Blog '${req.params.name}' updated successfully`,

@@ -29,12 +29,18 @@
     "redis": "^5.11.0",
     "technicalindicators": "^3.1.0",
     "uuid": "^14.0.1",
-    "yahoo-finance2": "^2.14.2"
+    "yahoo-finance2": "^2.14.2",
+    "socket.io": "^4.8.4"
   },
   "devDependencies": {
     "eslint": "^8.56.0",
     "eslint-config-airbnb-base": "^15.0.0",
     "eslint-plugin-import": "^2.29.1",
     "jest": "^30.5.2"
+  },
+  "allowScripts": {
+    "@google/genai@1.52.0": true,
+    "protobufjs@7.6.6": true,
+    "@parcel/watcher@2.6.0": true
   }
 }

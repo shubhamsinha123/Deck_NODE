@@ -126,6 +126,14 @@ const schema = new mongoose.Schema({
     type: [playlistSchema],
     default: [],
   },
+  avatar: {
+    type: String,
+    required: false,
+  },
+  avatarSeed: {
+    type: String,
+    required: false,
+  },
   hasPassword: {
     type: Boolean,
     required: false,
@@ -135,24 +143,6 @@ const schema = new mongoose.Schema({
     type: String,
     enum: ['user', 'admin'],
     default: 'user',
-  },
-  avatar: {
-    type: String,
-    default: null,
-    maxlength: [
-      150000,
-      'Avatar string too large for free tier database storage',
-    ],
-  },
-  avatarSeed: {
-    type: String,
-    default: '',
-    trim: true,
-  },
-  avatarType: {
-    type: String,
-    enum: ['vector', 'image', 'initials', null],
-    default: null,
   },
 });
 

@@ -1,7 +1,9 @@
 /* eslint-disable linebreak-style, no-console */
+const http = require('http');
 const express = require('express');
 require('./db/data');
 const cors = require('cors');
+const { initSocket } = require('./config/socket');
 // API Routes
 const userAPI = require('./controllers/user.controller').router;
 const jwtapi = require('./controllers/auth.controller').router;
@@ -18,16 +20,17 @@ const stockAPI = require('./controllers/stock.controller').router;
 // const flightStatus = require('./router/flightStatus');
 const app = express();
 const port = process.env.PORT || 5000;
+const allowedOrigins = [
+  'http://localhost:3000',
+  'https://deck-api-g59h.onrender.com',
+  'https://deck-ui.onrender.com',
+];
 
 // Apply middleware BEFORE routes
 app.use(express.json());
 app.use(
   cors({
-    origin: [
-      'http://localhost:3000',
-      'https://deck-api-g59h.onrender.com',
-      'https://deck-ui.onrender.com',
-    ],
+    origin: allowedOrigins,
   }),
 );
 
@@ -48,7 +51,10 @@ const routes = [
 
 routes.forEach((route) => app.use(route));
 // app.use(flightStatus);
-app.listen(port, () => {
+const server = http.createServer(app);
+initSocket(server, allowedOrigins);
+
+server.listen(port, () => {
   console.warn(`we are listening from port ${port}`);
 });
 
