@@ -15,7 +15,6 @@ const countriesAPI = require('./controllers/country.controller').router;
 const bookingAPI = require('./controllers/booking.controller').router;
 const carAPI = require('./controllers/car.controller').router;
 const healthAPI = require('./controllers/health.controller').router;
-const stockAPI = require('./controllers/stock.controller').router;
 // const otpAPI = require('./controllers/otp.controller').router;
 // const flightStatus = require('./router/flightStatus');
 const app = express();
@@ -45,7 +44,6 @@ const routes = [
   bookingAPI,
   carAPI,
   healthAPI,
-  stockAPI,
   // otpAPI,
 ];
 
