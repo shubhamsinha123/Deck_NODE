@@ -88,6 +88,12 @@ const schema = new mongoose.Schema({
     unique: true,
     sparse: true,
   },
+  email: {
+    type: String,
+    required: false,
+    lowercase: true,
+    trim: true,
+  },
   name: {
     type: String,
     required: true,

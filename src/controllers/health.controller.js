@@ -5,24 +5,32 @@ const healthService = require('../services/health.service');
 const router = express.Router();
 
 class HealthController {
+  /**
+   * Liveness / wake-up health check for cron monitors.
+   * Returns 200 OK while the HTTP service is alive (even during cold-start DB handshake)
+   * unless `?strict=true` is passed, in which case it requires DB readyState === 1.
+   */
   async getHealth(req, res) {
-    const dbState = healthService.getDatabaseState();
+    const dbState = await healthService.waitForDatabaseIfConnecting();
+    const isDbConnected = dbState === 1;
+    const strict = req.query?.strict === 'true' || req.query?.strict === '1';
+
     const healthCheck = {
-      status: 'UP',
+      status: isDbConnected ? 'UP' : 'DEGRADED',
       timestamp: new Date().toISOString(),
       uptime: process.uptime(),
       service: 'api_connect',
       environment: process.env.NODE_ENV || 'development',
-      database: dbState === 1 ? 'Connected' : 'Disconnected',
+      database: healthService.getDatabaseStatusLabel(dbState),
     };
 
-    const statusCode = dbState === 1 ? 200 : 503;
+    const statusCode = strict && !isDbConnected ? 503 : 200;
     return res.status(statusCode).json(healthCheck);
   }
 
   async getDetailedHealth(req, res) {
     try {
-      const dbState = healthService.getDatabaseState();
+      const dbState = await healthService.waitForDatabaseIfConnecting();
       const healthCheck = {
         status: dbState === 1 ? 'UP' : 'DOWN',
         timestamp: new Date().toISOString(),
@@ -55,6 +63,10 @@ const healthController = new HealthController();
 router.get('/api/v1/health', healthController.getHealth.bind(healthController));
 router.get(
   '/api/v1/health/details',
+  healthController.getDetailedHealth.bind(healthController),
+);
+router.get(
+  '/api/v1/health/ready',
   healthController.getDetailedHealth.bind(healthController),
 );
 

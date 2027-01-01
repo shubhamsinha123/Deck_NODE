@@ -2,7 +2,23 @@
 /* eslint-disable consistent-return */
 const express = require('express');
 const adminService = require('../services/admin.service');
-const { verifyToken } = require('../middleware/auth.middleware');
+const {
+  verifyToken,
+  verifyAdminToken,
+  verifyMasterToken,
+  requireRole,
+  requirePermission,
+  ROLES,
+  PERMISSIONS,
+} = require('../middleware/auth.middleware');
+const {
+  resolveDeviceBinding,
+  setAuthCookies,
+  clearAuthCookies,
+  extractRefreshToken,
+  extractBearerToken,
+} = require('../utils/tokenSecurity');
+const { JWT_REFRESH_EXPIRES_IN } = require('../config/environment');
 const STATUS = require('../constants/statusConstants');
 
 const router = express.Router();
@@ -123,13 +139,52 @@ class AdminController {
           status: STATUS.FAILURE,
         });
       }
-      const result = await adminService.loginAdmin(MID, MPIN);
+      const binding = resolveDeviceBinding(req);
+      const result = await adminService.loginAdmin(MID, MPIN, {
+        fingerprintHash: binding.fingerprintHash,
+      });
       if (!result) {
         return res.status(401).json({
           message: 'Invalid credentials',
           status: STATUS.UNAUTHORIZED,
         });
       }
+      setAuthCookies(req, res, {
+        refreshToken: result.refresh_token,
+        deviceFp: binding.deviceFp,
+        refreshTtlSeconds: JWT_REFRESH_EXPIRES_IN,
+      });
+      return res.status(200).json({ ...result, status: STATUS.SUCCESS });
+    } catch (error) {
+      const status = error.statusCode || 400;
+      return res.status(status).json({ message: error.message, status: 'FAILURE' });
+    }
+  }
+
+  async loginMaster(req, res) {
+    try {
+      const { MID, MPIN } = req.body;
+      if (!MID || !MPIN) {
+        return res.status(400).json({
+          message: 'MID and MPIN are required',
+          status: STATUS.FAILURE,
+        });
+      }
+      const binding = resolveDeviceBinding(req);
+      const result = await adminService.loginMaster(MID, MPIN, {
+        fingerprintHash: binding.fingerprintHash,
+      });
+      if (!result) {
+        return res.status(401).json({
+          message: 'Invalid credentials',
+          status: STATUS.UNAUTHORIZED,
+        });
+      }
+      setAuthCookies(req, res, {
+        refreshToken: result.refresh_token,
+        deviceFp: binding.deviceFp,
+        refreshTtlSeconds: JWT_REFRESH_EXPIRES_IN,
+      });
       return res.status(200).json({ ...result, status: STATUS.SUCCESS });
     } catch (error) {
       const status = error.statusCode || 400;
@@ -144,14 +199,51 @@ class AdminController {
    */
   async refreshToken(req, res) {
     try {
-      const { refresh_token } = req.body;
-      if (!refresh_token) {
+      const refreshToken = extractRefreshToken(req);
+      if (!refreshToken) {
         return res.status(400).json({
           message: 'refresh_token is required',
           status: STATUS.FAILURE,
         });
       }
-      const result = await adminService.refreshAccessToken(refresh_token);
+      const binding = resolveDeviceBinding(req);
+      const result = await adminService.refreshAccessToken(refreshToken, {
+        fingerprintHash: binding.fingerprintHash,
+      });
+      setAuthCookies(req, res, {
+        refreshToken: result.refresh_token,
+        deviceFp: binding.deviceFp,
+        refreshTtlSeconds: JWT_REFRESH_EXPIRES_IN,
+      });
+      return res.status(200).json({ ...result, status: STATUS.SUCCESS });
+    } catch (error) {
+      const status = error.statusCode || 401;
+      return res.status(status).json({ message: error.message, status: 'FAILURE' });
+    }
+  }
+
+  /**
+   * POST /api/v1/auth/master-sessions/refresh
+   */
+  async refreshMasterToken(req, res) {
+    try {
+      const refreshToken = extractRefreshToken(req);
+      if (!refreshToken) {
+        return res.status(400).json({
+          message: 'refresh_token is required',
+          status: STATUS.FAILURE,
+        });
+      }
+      const binding = resolveDeviceBinding(req);
+      const result = await adminService.refreshAccessToken(refreshToken, {
+        fingerprintHash: binding.fingerprintHash,
+        requiredScope: 'master',
+      });
+      setAuthCookies(req, res, {
+        refreshToken: result.refresh_token,
+        deviceFp: binding.deviceFp,
+        refreshTtlSeconds: JWT_REFRESH_EXPIRES_IN,
+      });
       return res.status(200).json({ ...result, status: STATUS.SUCCESS });
     } catch (error) {
       const status = error.statusCode || 401;
@@ -161,19 +253,21 @@ class AdminController {
 
   /**
    * POST /api/v1/auth/admin-sessions/revoke
-   * Body: { refresh_token }
-   * Invalidates the refresh token (logout)
+   * Body: { refresh_token } or HttpOnly refresh_token cookie (+ optional Bearer token)
+   * Invalidates both the refresh token and active access token (logout)
    */
   async revokeToken(req, res) {
     try {
-      const { refresh_token } = req.body;
-      if (!refresh_token) {
+      const refreshToken = extractRefreshToken(req);
+      const accessToken = extractBearerToken(req);
+      if (!refreshToken && !accessToken) {
         return res.status(400).json({
           message: 'refresh_token is required',
           status: STATUS.FAILURE,
         });
       }
-      await adminService.revokeToken(refresh_token);
+      await adminService.revokeToken(refreshToken, accessToken);
+      clearAuthCookies(req, res);
       return res.status(200).json({
         message: 'Token revoked successfully. You are logged out.',
         status: STATUS.SUCCESS,
@@ -199,11 +293,23 @@ class AdminController {
 
 const adminController = new AdminController();
 
-// ─── Public Routes (no auth required) ────────────────────────────────────────
-router.post('/api/v1/admins', adminController.createAdmin.bind(adminController));
+const allowAdminRead = [
+  verifyAdminToken,
+  requireRole(ROLES.ADMIN, ROLES.MASTER, ROLES.SUPERADMIN),
+];
+const allowMasterOnly = [
+  verifyMasterToken,
+  requireRole(ROLES.MASTER, ROLES.SUPERADMIN),
+  requirePermission(PERMISSIONS.MANAGE),
+];
+
+// ─── Public Auth Session Routes ──────────────────────────────────────────────
 router.post('/api/v1/auth/admin-sessions', adminController.loginAdmin.bind(adminController));
 router.post('/api/v1/auth/admin-sessions/refresh', adminController.refreshToken.bind(adminController));
 router.post('/api/v1/auth/admin-sessions/revoke', adminController.revokeToken.bind(adminController));
+router.post('/api/v1/auth/master-sessions', adminController.loginMaster.bind(adminController));
+router.post('/api/v1/auth/master-sessions/refresh', adminController.refreshMasterToken.bind(adminController));
+router.post('/api/v1/auth/master-sessions/revoke', adminController.revokeToken.bind(adminController));
 
 // ─── Protected Routes (OAuth 2.0 Bearer token required) ──────────────────────
 router.get(
@@ -211,29 +317,34 @@ router.get(
   verifyToken,
   adminController.getUsersData.bind(adminController),
 );
+router.post(
+  '/api/v1/admins',
+  ...allowMasterOnly,
+  adminController.createAdmin.bind(adminController),
+);
 router.get(
   '/api/v1/admins',
-  verifyToken,
+  ...allowAdminRead,
   adminController.getAllAdmins.bind(adminController),
 );
 router.get(
   '/api/v1/admins/:MID',
-  verifyToken,
+  ...allowAdminRead,
   adminController.getAdminByMID.bind(adminController),
 );
 router.patch(
   '/api/v1/admins/:MID',
-  verifyToken,
+  ...allowMasterOnly,
   adminController.updateAdminByMID.bind(adminController),
 );
 router.delete(
   '/api/v1/admins/bulk',
-  verifyToken,
+  ...allowMasterOnly,
   adminController.deleteAdminsBulk.bind(adminController),
 );
 router.delete(
   '/api/v1/admins/:MID',
-  verifyToken,
+  ...allowMasterOnly,
   adminController.deleteAdminByMID.bind(adminController),
 );
 
