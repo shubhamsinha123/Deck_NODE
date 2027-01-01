@@ -10,6 +10,10 @@ function getBlogRoom(blogName) {
   return `blog:${String(blogName).trim()}`;
 }
 
+function getTripRoom(tripId) {
+  return `trip:${String(tripId).trim()}`;
+}
+
 /**
  * Broadcasts an updated blog chat payload to connected clients.
  * Safe no-op if Socket.IO has not been initialized (e.g. unit tests).
@@ -26,6 +30,21 @@ function emitBlogChatUpdate(blog) {
   };
 
   ioInstance.emit('blog:chat:updated', payload);
+}
+
+/**
+ * Broadcasts live bus seat state changes (LOCKED / AVAILABLE / BOOKED) to trip viewers.
+ */
+function emitBusSeatsUpdate(tripId, update) {
+  if (!ioInstance || !tripId) return;
+
+  const payload = {
+    tripId: String(tripId),
+    ...update,
+    updatedAt: new Date().toISOString(),
+  };
+
+  ioInstance.to(getTripRoom(tripId)).emit('bus:seats:updated', payload);
 }
 
 /**
@@ -211,6 +230,27 @@ function initSocket(httpServer, allowedOrigins = []) {
       });
     });
 
+    // Live Bus Seat Map Room Subscriptions
+    socket.on('bus:trip:join', (payload, ack) => {
+      const tripId = typeof payload === 'string' ? payload : payload?.tripId;
+      if (!tripId) {
+        if (typeof ack === 'function') ack({ status: 'FAILURE', message: 'tripId is required' });
+        return;
+      }
+      const room = getTripRoom(tripId);
+      socket.join(room);
+      if (typeof ack === 'function') {
+        ack({ status: 'SUCCESS', room, tripId: String(tripId) });
+      }
+    });
+
+    socket.on('bus:trip:leave', (payload) => {
+      const tripId = typeof payload === 'string' ? payload : payload?.tripId;
+      if (tripId) {
+        socket.leave(getTripRoom(tripId));
+      }
+    });
+
     socket.on('disconnect', () => {
       console.log(`[Socket.IO] Client disconnected: ${socket.id}`);
     });
@@ -227,5 +267,7 @@ module.exports = {
   initSocket,
   getIO,
   emitBlogChatUpdate,
+  emitBusSeatsUpdate,
   getBlogRoom,
+  getTripRoom,
 };

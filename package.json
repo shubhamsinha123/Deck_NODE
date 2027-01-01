@@ -7,7 +7,8 @@
     "test": "npx jest --runInBand --detectOpenHandles --forceExit",
     "start": "node server.js",
     "stop": "cmd /C TASKKILL /IM node.exe /F",
-    "dev": "nodemon server.js",
+    "dev": "node --watch server.js",
+    "seed:master": "node src/scripts/seedMaster.js",
     "lint": "npx eslint --ext .jsx,.js src",
     "format": "prettier --write \"src/**/*.js\""
   },
@@ -27,10 +28,10 @@
     "mongodb": "^5.7.0",
     "mongoose": "^7.4.1",
     "redis": "^5.11.0",
+    "socket.io": "^4.8.4",
     "technicalindicators": "^3.1.0",
     "uuid": "^14.0.1",
-    "yahoo-finance2": "^2.14.2",
-    "socket.io": "^4.8.4"
+    "yahoo-finance2": "^2.14.2"
   },
   "devDependencies": {
     "eslint": "^8.56.0",
